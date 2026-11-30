@@ -25,10 +25,10 @@ jobs:
         node: [20, 22]
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configurar Node.js ${{ matrix.node }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -58,12 +58,12 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Checkout del código (historial completo para Sonar)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Configurar Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -89,10 +89,10 @@ jobs:
     needs: build-test
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configurar Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -104,7 +104,7 @@ jobs:
         run: npm audit --audit-level=high --omit=dev
 
       - name: Escaneo de dependencias y configuración (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -132,13 +132,13 @@ jobs:
     needs: build-test
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Construir la imagen (sin publicar)
         run: docker build -t noctua-cicd-lab:ci-${{ github.sha }} .
 
       - name: Escaneo de la imagen (Trivy), falla si hay vulnerabilidades críticas con parche
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: noctua-cicd-lab:ci-${{ github.sha }}
           severity: CRITICAL
