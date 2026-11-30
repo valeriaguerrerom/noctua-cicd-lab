@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Noctua · Simulacros</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+    h1 { color: #2457a7; }
+    select, button { padding: .5rem .8rem; font-size: 1rem; }
+    li { margin: .8rem 0; }
+    .ok { color: #148577; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Noctua · Simulacro rápido</h1>
+  <p>Aplicación de ejemplo para el laboratorio de CI/CD.</p>
+  <label>Tema <select id="tema"></select></label>
+  <button id="armar">Armar simulacro</button>
+  <ol id="lista"></ol>
+  <button id="calificar" hidden>Calificar</button>
+  <p id="resultado" class="ok"></p>
+  <script>
+    const tema = document.getElementById("tema");
+    const lista = document.getElementById("lista");
+    const botonCalificar = document.getElementById("calificar");
+    let preguntas = [];
+    fetch("/api/temas").then((r) => r.json()).then(({ temas }) => {
+      temas.forEach((t) => tema.add(new Option(t, t)));
+    });
+    document.getElementById("armar").onclick = async () => {
+      const r = await fetch("/api/simulacros", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tema: tema.value, cantidad: 5 }),
+      });
+      preguntas = (await r.json()).preguntas;
+      lista.innerHTML = preguntas.map((p) =>
+        `<li>${p.enunciado}<br>${p.opciones.map((o) =>
+          `<label><input type="radio" name="p${p.id}" value="${o}"> ${o}</label>`).join(" ")}</li>`).join("");
+      botonCalificar.hidden = false;
+      document.getElementById("resultado").textContent = "";
+    };
+    botonCalificar.onclick = async () => {
+      const respuestas = preguntas.map((p) => ({
+        id: p.id, opcion: (document.querySelector(`input[name=p${p.id}]:checked`) || {}).value,
+      }));
+      const r = await fetch("/api/calificar", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ respuestas }),
+      });
+      const { correctas, total, puntaje } = await r.json();
+      document.getElementById("resultado").textContent = `${correctas} de ${total} correctas (${puntaje} %)`;
+    };
+  </script>
+</body>
+</html>

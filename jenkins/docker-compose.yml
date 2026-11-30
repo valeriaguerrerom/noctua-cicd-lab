@@ -1,0 +1,16 @@
+# Jenkins local para tomar las capturas del laboratorio.
+# Uso:  docker compose -f jenkins/docker-compose.yml up -d   y luego abrir http://localhost:8080
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk17
+    user: root
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: >
+      bash -c "apt-get update -qq && apt-get install -y -qq docker.io >/dev/null &&
+               /usr/bin/tini -- /usr/local/bin/jenkins.sh"
+volumes:
+  jenkins_home:
