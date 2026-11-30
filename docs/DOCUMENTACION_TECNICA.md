@@ -76,13 +76,27 @@ El flujo sigue los tres caminos de Kim et al. (2022). El primero, el flujo, apar
 
 ## 7. Evidencias
 
-Las capturas están en `docs/capturas/`.
+Las capturas se tomaron de la ejecución #3 del workflow CI (commit `305d226`, segundo intento con el token de SonarQube Cloud configurado) y quedan también en `docs/capturas/`.
 
-1. Ejecución del workflow CI en la pestaña Actions de GitHub, con los cuatro jobs en verde. `docs/capturas/01_actions_resumen.png`
-2. Detalle de los pasos del job build-test (checkout, instalación, lint y pruebas). `docs/capturas/02_actions_detalle.png`
-3. Resultado del análisis en SonarQube Cloud. `docs/capturas/03_sonarcloud.png`
-4. Reporte de Trivy en el job de seguridad. `docs/capturas/04_trivy.png`
-5. Jenkinsfile con la definición de los stages de CD. `docs/capturas/05_jenkinsfile.png`
+![Figura 1. Resumen de la ejecución del workflow CI en GitHub Actions, con los cinco jobs en verde (build y pruebas en Node 20 y 22, SonarQube Cloud, seguridad y validación de la imagen).](capturas/01_actions_resumen.jpg)
+
+![Figura 2. Detalle del job de build y pruebas en Node 22. Se ven el checkout, la instalación con npm ci, ESLint y las pruebas de Jest con su reporte de cobertura.](capturas/02_actions_detalle.jpg)
+
+![Figura 3. Resultado del análisis en SonarQube Cloud desde la CI. La puerta de calidad Sonar way queda aprobada, con 92,6 % de cobertura y 0 % de duplicación.](capturas/03_sonarcloud.jpg)
+
+![Figura 4. Reporte de Trivy en el job de seguridad. No hay vulnerabilidades en las dependencias y aparecen 3 configuraciones a mejorar en el manifiesto de Kubernetes.](capturas/04_trivy.jpg)
+
+![Figura 5. Jenkinsfile en el repositorio con la definición de los stages de construcción, prueba de humo y publicación de la imagen.](capturas/05_jenkinsfile.jpg)
+
+### Hallazgos de los escaneos
+
+Los escaneos no son decorativos, encontraron cosas reales que se dejan registradas para corregir en la siguiente fase.
+
+SonarQube Cloud reportó 1 issue de seguridad de severidad baja en `src/app.js`, porque Express envía por defecto la cabecera `X-Powered-By` y con eso revela la tecnología del servidor. Se corrige con `app.disable("x-powered-by")` o con el middleware Helmet. Aun así la puerta de calidad pasa y la cobertura de pruebas llega a 92,6 %.
+
+Trivy no encontró vulnerabilidades en `package-lock.json` ni problemas en el `Dockerfile`, pero marcó 3 configuraciones de severidad alta en `k8s/deployment.yaml`. Entre ellas están que el contenedor no declara `readOnlyRootFilesystem: true` (KSV‑0014) y que usa el contexto de seguridad por defecto (KSV‑0118). La corrección es agregar un `securityContext` con sistema de archivos de solo lectura, usuario no root y sin escalamiento de privilegios. Como esos manifiestos se aplican en la fase 2, el escaneo de configuración se dejó en modo de reporte (no bloquea) y el de la imagen sí bloquea las vulnerabilidades críticas.
+
+Por último, GitHub avisó que la versión 5 de `sonarqube-scan-action` ya no tiene soporte y recomienda pasar a la v6, un cambio de una línea en `ci.yml` que queda como siguiente mejora.
 
 ## 8. Siguientes fases del proyecto
 
