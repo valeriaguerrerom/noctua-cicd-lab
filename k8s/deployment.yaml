@@ -1,11 +1,19 @@
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: noctua-cicd-lab
+  namespace: noctua
   labels:
     app: noctua-cicd-lab
 spec:
   replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: noctua-cicd-lab
@@ -14,17 +22,41 @@ spec:
       labels:
         app: noctua-cicd-lab
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: app
-          image: TU_USUARIO_DOCKERHUB/noctua-cicd-lab:latest
+          # La imagen real la fija el pipeline de CD con el tag inmutable (sha del commit).
+          image: ghcr.io/valeriaguerrerom/noctua-cicd-lab:latest
+          imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 3000
+            - name: http
+              containerPort: 3000
           readinessProbe:
-            httpGet: { path: /health, port: 3000 }
+            httpGet: { path: /health, port: http }
             initialDelaySeconds: 3
+            periodSeconds: 5
           livenessProbe:
-            httpGet: { path: /health, port: 3000 }
+            httpGet: { path: /health, port: http }
             initialDelaySeconds: 10
+            periodSeconds: 10
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { cpu: 250m, memory: 256Mi }
+          # Corrige los hallazgos KSV-0014 y KSV-0118 que Trivy reportó en la U2.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

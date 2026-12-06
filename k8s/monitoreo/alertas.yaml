@@ -1,0 +1,51 @@
+---
+# Alertas básicas alineadas con los tres SLO del curso: disponibilidad, latencia y errores.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: noctua-cicd-lab-alertas
+  namespace: noctua
+  labels:
+    release: monitoreo
+spec:
+  groups:
+    - name: noctua-slo
+      rules:
+        - alert: NoctuaReplicasNoDisponibles
+          expr: kube_deployment_status_replicas_available{namespace="noctua",deployment="noctua-cicd-lab"} < 2
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "Menos de 2 réplicas disponibles de noctua-cicd-lab"
+            description: "Disponibilidad en riesgo. Revisar el estado de los pods y el último despliegue."
+        - alert: NoctuaTasaErrores5xxAlta
+          expr: |
+            sum(rate(http_requests_total{namespace="noctua",status_code=~"5.."}[5m]))
+              / clamp_min(sum(rate(http_requests_total{namespace="noctua"}[5m])), 1e-9) > 0.01
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "Más del 1 % de las solicitudes terminan en 5xx"
+        - alert: NoctuaTasaErrores4xxAlta
+          expr: |
+            sum(rate(http_requests_total{namespace="noctua",status_code=~"4.."}[5m]))
+              / clamp_min(sum(rate(http_requests_total{namespace="noctua"}[5m])), 1e-9) > 0.10
+          for: 2m
+          labels: { severity: info }
+          annotations:
+            summary: "Más del 10 % de las solicitudes son rechazadas con 4xx"
+        - alert: NoctuaLatenciaP95Alta
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="noctua"}[5m]))) > 0.3
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "La latencia p95 supera 300 ms"
+        - alert: NoctuaCPUCercaDelLimite
+          expr: |
+            sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="noctua",container="app"}[5m]))
+              / 0.25 > 0.8
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Un pod usa más del 80 % de su límite de CPU (250m)"

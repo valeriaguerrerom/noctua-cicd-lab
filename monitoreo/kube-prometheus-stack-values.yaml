@@ -1,0 +1,25 @@
+# Valores de Helm para kube-prometheus-stack (Prometheus Operator + Prometheus + Grafana + Alertmanager
+# + kube-state-metrics + node-exporter). Uso:
+#   helm upgrade --install monitoreo prometheus-community/kube-prometheus-stack \
+#     -n monitoreo --create-namespace -f monitoreo/kube-prometheus-stack-values.yaml
+prometheus:
+  prometheusSpec:
+    # Toma cualquier ServiceMonitor y PrometheusRule del clúster, no solo los del chart.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+grafana:
+  defaultDashboardsEnabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+# Componentes del plano de control que en kind no exponen métricas: se apagan para no tener targets caídos.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }

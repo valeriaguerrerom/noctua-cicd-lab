@@ -47,4 +47,26 @@ describe("API", () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain("Noctua");
   });
+
+  test("GET /metrics expone métricas en formato Prometheus", async () => {
+    await request(app).get("/api/temas");
+    const res = await request(app).get("/metrics");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/text\/plain/);
+    expect(res.text).toContain("http_requests_total");
+    expect(res.text).toContain('route="/api/temas"');
+    expect(res.text).toContain("process_cpu_seconds_total");
+  });
+
+  test("Las rutas inexistentes se cuentan sin disparar la cardinalidad", async () => {
+    await request(app).get("/no-existe-123");
+    const res = await request(app).get("/metrics");
+    expect(res.text).toContain('route="no_encontrada"');
+    expect(res.text).not.toContain("no-existe-123");
+  });
+
+  test("No expone la cabecera X-Powered-By", async () => {
+    const res = await request(app).get("/health");
+    expect(res.headers["x-powered-by"]).toBeUndefined();
+  });
 });

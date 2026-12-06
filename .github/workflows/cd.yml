@@ -1,0 +1,156 @@
+# Pipeline de Entrega Continua (CD) en GitHub Actions.
+# Se dispara cuando el CI termina bien en main (o a mano). Publica la imagen inmutable en GHCR,
+# la despliega en un clúster Kubernetes efímero (kind) con el stack de monitoreo y deja las evidencias.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
+env:
+  IMAGEN: ghcr.io/${{ github.repository_owner }}/noctua-cicd-lab
+  NAMESPACE_APP: noctua
+  NAMESPACE_MON: monitoreo
+
+jobs:
+  publicar:
+    name: Publicar imagen en GHCR
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Calcular tag inmutable (sha corto del commit)
+        id: tag
+        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Iniciar sesión en GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir y publicar la imagen
+        run: |
+          IMG=$(echo "$IMAGEN" | tr '[:upper:]' '[:lower:]')
+          docker build --build-arg APP_VERSION=${{ steps.tag.outputs.tag }} \
+            -t $IMG:${{ steps.tag.outputs.tag }} -t $IMG:latest .
+          docker push $IMG:${{ steps.tag.outputs.tag }}
+          docker push $IMG:latest
+          echo "### Imagen publicada" >> $GITHUB_STEP_SUMMARY
+          echo "\`$IMG:${{ steps.tag.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+
+  desplegar:
+    name: Desplegar en Kubernetes y monitorear
+    needs: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Crear clúster Kubernetes efímero (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: noctua
+
+      - name: Instalar stack de monitoreo (Prometheus, Grafana, Alertmanager, kube-state-metrics)
+        run: |
+          GRAFANA_PASS=$(openssl rand -hex 16)
+          echo "::add-mask::$GRAFANA_PASS"
+          echo "GRAFANA_PASS=$GRAFANA_PASS" >> $GITHUB_ENV
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo update
+          helm upgrade --install monitoreo prometheus-community/kube-prometheus-stack \
+            -n $NAMESPACE_MON --create-namespace \
+            -f monitoreo/kube-prometheus-stack-values.yaml \
+            --set grafana.adminPassword="$GRAFANA_PASS" \
+            --wait --timeout 10m
+
+      - name: Cargar en el clúster la misma imagen publicada
+        run: |
+          IMG=$(echo "$IMAGEN" | tr '[:upper:]' '[:lower:]')
+          echo "IMG=$IMG" >> $GITHUB_ENV
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker pull $IMG:${{ needs.publicar.outputs.tag }}
+          kind load docker-image $IMG:${{ needs.publicar.outputs.tag }} --name noctua
+
+      - name: Desplegar la aplicación (rolling update)
+        run: |
+          kubectl apply -k k8s/
+          kubectl -n $NAMESPACE_APP set image deployment/noctua-cicd-lab app=$IMG:${{ needs.publicar.outputs.tag }}
+          kubectl -n $NAMESPACE_APP rollout status deployment/noctua-cicd-lab --timeout=180s
+
+      - name: Aplicar monitoreo de la app (ServiceMonitor, alertas y dashboard versionado)
+        run: |
+          kubectl apply -f k8s/monitoreo/
+          kubectl -n $NAMESPACE_MON create configmap noctua-dashboard \
+            --from-file=monitoreo/grafana/dashboards/noctua-dashboard.json \
+            --dry-run=client -o yaml | kubectl label -f - --local -o yaml grafana_dashboard=1 | kubectl apply -f -
+
+      - name: Prueba de humo en el clúster
+        run: |
+          kubectl -n $NAMESPACE_APP port-forward svc/noctua-cicd-lab 8080:80 > /tmp/pf-app.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://localhost:8080/health && break; sleep 2; done
+          echo
+          curl -fs http://localhost:8080/metrics | grep -m3 http_requests_total
+
+      - name: Generar tráfico real con k6
+        run: |
+          docker run --rm --network host -e BASE_URL=http://localhost:8080 \
+            -v "$PWD/monitoreo:/scripts" grafana/k6:latest run --summary-export=/scripts/k6-resumen.json /scripts/carga.js | tee k6-salida.txt
+
+      - name: Capturar evidencias del monitoreo
+        run: |
+          mkdir -p evidencias
+          kubectl -n $NAMESPACE_MON port-forward svc/monitoreo-grafana 3000:80 > /tmp/pf-graf.log 2>&1 &
+          kubectl -n $NAMESPACE_MON port-forward svc/monitoreo-kube-prometheus-prometheus 9090:9090 > /tmp/pf-prom.log 2>&1 &
+          sleep 30
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+          GRAFANA_URL=http://localhost:3000 GRAFANA_USER=admin GRAFANA_PASSWORD="$GRAFANA_PASS" \
+          PROMETHEUS_URL=http://localhost:9090 SALIDA=evidencias node monitoreo/capturas.mjs
+          kubectl get pods -A -o wide > evidencias/kubectl_pods.txt
+          kubectl -n $NAMESPACE_APP describe deployment noctua-cicd-lab > evidencias/kubectl_deployment.txt
+          kubectl -n $NAMESPACE_APP rollout history deployment/noctua-cicd-lab > evidencias/rollout_history.txt
+          curl -s 'http://localhost:9090/api/v1/rules?type=alert' > evidencias/prometheus_reglas.json
+          cp k6-salida.txt monitoreo/k6-resumen.json evidencias/ 2>/dev/null || true
+
+      - name: Resumen del despliegue
+        if: always()
+        run: |
+          {
+            echo "### Despliegue en Kubernetes (kind)"
+            echo '```'
+            kubectl get pods -n $NAMESPACE_APP -o wide || true
+            echo '```'
+            echo "### Resultado de k6"
+            echo '```'
+            grep -E "http_req_duration|http_reqs|checks" k6-salida.txt || true
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+
+      - name: Publicar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-cd-monitoreo
+          path: evidencias/
+          retention-days: 30

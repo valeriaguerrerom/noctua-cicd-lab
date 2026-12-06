@@ -1,8 +1,11 @@
 const path = require("node:path");
 const express = require("express");
 const { TEMAS, listarPreguntas, armarSimulacro, calificar } = require("./preguntas");
+const { medirSolicitudes, exponerMetricas } = require("./metricas");
 
 const app = express();
+app.disable("x-powered-by"); // hallazgo de SonarQube en la U2: no revelar el framework
+app.use(medirSolicitudes);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "..", "public")));
 
@@ -10,6 +13,9 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 app.get("/health", (_req, res) => {
   res.json({ estado: "ok", version: process.env.APP_VERSION || "dev" });
 });
+
+// Endpoint de métricas para Prometheus.
+app.get("/metrics", exponerMetricas);
 
 app.get("/api/temas", (_req, res) => {
   res.json({ temas: TEMAS });

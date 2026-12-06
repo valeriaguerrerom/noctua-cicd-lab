@@ -1,0 +1,18 @@
+---
+# Le indica al Prometheus Operator (kube-prometheus-stack) que recolecte /metrics de la app cada 15 s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: noctua-cicd-lab
+  namespace: noctua
+  labels:
+    app: noctua-cicd-lab
+    release: monitoreo
+spec:
+  selector:
+    matchLabels:
+      app: noctua-cicd-lab
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
