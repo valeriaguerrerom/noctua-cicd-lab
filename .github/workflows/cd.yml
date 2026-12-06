@@ -24,47 +24,39 @@ env:
   NAMESPACE_MON: monitoreo
 
 jobs:
-  publicar:
-    name: Publicar imagen en GHCR
+  desplegar:
+    name: Publicar, desplegar en Kubernetes y monitorear
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Calcular tag inmutable (sha corto del commit)
-        id: tag
-        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Iniciar sesión en GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Construir y publicar la imagen
+      - name: Calcular nombre y tag inmutable de la imagen (sha corto del commit)
         run: |
-          IMG=$(echo "$IMAGEN" | tr '[:upper:]' '[:lower:]')
-          docker build --build-arg APP_VERSION=${{ steps.tag.outputs.tag }} \
-            -t $IMG:${{ steps.tag.outputs.tag }} -t $IMG:latest .
-          docker push $IMG:${{ steps.tag.outputs.tag }}
-          docker push $IMG:latest
-          echo "### Imagen publicada" >> $GITHUB_STEP_SUMMARY
-          echo "\`$IMG:${{ steps.tag.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "IMG=$(echo "$IMAGEN" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
+          echo "TAG=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
-  desplegar:
-    name: Desplegar en Kubernetes y monitorear
-    needs: publicar
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Construir la imagen
+        run: |
+          docker build --build-arg APP_VERSION=$TAG -t $IMG:$TAG -t $IMG:latest . 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0 || { echo "::error title=docker build::$(tail -5 build.log | tr '\n' ' ')"; exit 1; }
+
+      - name: Publicar la imagen en GitHub Container Registry
+        id: ghcr
+        continue-on-error: true
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin 2>&1 | tee push.log
+          docker push $IMG:$TAG 2>&1 | tee -a push.log
+          docker push $IMG:latest 2>&1 | tee -a push.log
+          if grep -qiE "denied|unauthorized|error" push.log; then
+            echo "::warning title=GHCR::$(grep -iE 'denied|unauthorized|error' push.log | head -3 | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "### Imagen publicada" >> $GITHUB_STEP_SUMMARY
+          echo "\`$IMG:$TAG\`" >> $GITHUB_STEP_SUMMARY
 
       - name: Crear clúster Kubernetes efímero (kind)
         uses: helm/kind-action@v1
@@ -84,18 +76,13 @@ jobs:
             --set grafana.adminPassword="$GRAFANA_PASS" \
             --wait --timeout 10m
 
-      - name: Cargar en el clúster la misma imagen publicada
-        run: |
-          IMG=$(echo "$IMAGEN" | tr '[:upper:]' '[:lower:]')
-          echo "IMG=$IMG" >> $GITHUB_ENV
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull $IMG:${{ needs.publicar.outputs.tag }}
-          kind load docker-image $IMG:${{ needs.publicar.outputs.tag }} --name noctua
+      - name: Cargar en el clúster la misma imagen construida
+        run: kind load docker-image $IMG:$TAG --name noctua
 
       - name: Desplegar la aplicación (rolling update)
         run: |
           kubectl apply -k k8s/
-          kubectl -n $NAMESPACE_APP set image deployment/noctua-cicd-lab app=$IMG:${{ needs.publicar.outputs.tag }}
+          kubectl -n $NAMESPACE_APP set image deployment/noctua-cicd-lab app=$IMG:$TAG
           kubectl -n $NAMESPACE_APP rollout status deployment/noctua-cicd-lab --timeout=180s
 
       - name: Aplicar monitoreo de la app (ServiceMonitor, alertas y dashboard versionado)
