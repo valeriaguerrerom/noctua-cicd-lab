@@ -106,14 +106,16 @@ jobs:
 
       - name: Capturar evidencias del monitoreo
         run: |
+          set +e
           mkdir -p evidencias
           kubectl -n $NAMESPACE_MON port-forward svc/monitoreo-grafana 3000:80 > /tmp/pf-graf.log 2>&1 &
           kubectl -n $NAMESPACE_MON port-forward svc/monitoreo-kube-prometheus-prometheus 9090:9090 > /tmp/pf-prom.log 2>&1 &
           sleep 30
-          npm install --no-save playwright@1
-          npx playwright install --with-deps chromium
+          npm install --no-save playwright@1 > /tmp/pw-install.log 2>&1 || echo "::warning title=playwright npm::$(tail -3 /tmp/pw-install.log | tr '\n' ' ')"
+          npx playwright install --with-deps chromium > /tmp/pw-browser.log 2>&1 || echo "::warning title=playwright chromium::$(tail -3 /tmp/pw-browser.log | tr '\n' ' ')"
           GRAFANA_URL=http://localhost:3000 GRAFANA_USER=admin GRAFANA_PASSWORD="$GRAFANA_PASS" \
-          PROMETHEUS_URL=http://localhost:9090 SALIDA=evidencias node monitoreo/capturas.mjs
+          PROMETHEUS_URL=http://localhost:9090 SALIDA=evidencias node monitoreo/capturas.mjs 2>&1 | tee /tmp/capturas.log
+          while read -r linea; do echo "::notice title=capturas::$linea"; done < /tmp/capturas.log
           kubectl get pods -A -o wide > evidencias/kubectl_pods.txt
           kubectl -n $NAMESPACE_APP describe deployment noctua-cicd-lab > evidencias/kubectl_deployment.txt
           kubectl -n $NAMESPACE_APP rollout history deployment/noctua-cicd-lab > evidencias/rollout_history.txt
