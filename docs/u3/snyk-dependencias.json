@@ -1,0 +1,32 @@
+{
+  "dependencyCount": 72,
+  "displayTargetFile": "package-lock.json",
+  "filesystemPolicy": false,
+  "filtered": {
+    "ignore": [],
+    "patch": []
+  },
+  "hasUnknownVersions": false,
+  "ignoreSettings": {
+    "adminOnly": false,
+    "autoApproveIgnores": false,
+    "disregardFilesystemIgnores": false,
+    "reasonRequired": false
+  },
+  "isPrivate": true,
+  "licensesPolicy": {
+    "orgLicenseRules": null,
+    "severities": null
+  },
+  "ok": true,
+  "org": "cc184f17-a360-4f61-a413-48800ee6ea24",
+  "packageManager": "npm",
+  "path": "/home/runner/work/noctua-cicd-lab/noctua-cicd-lab",
+  "policy": "",
+  "projectId": "658c31f0-e71d-467a-bca0-aee5a41cdbe7",
+  "projectName": "noctua-cicd-lab",
+  "summary": "No known vulnerabilities",
+  "targetFile": "",
+  "uniqueCount": 0,
+  "vulnerabilities": []
+}

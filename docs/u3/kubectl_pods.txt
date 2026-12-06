@@ -1,0 +1,18 @@
+NAMESPACE            NAME                                                    READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+kube-system          coredns-7d764666f9-djj7h                                1/1     Running   0          7m44s   10.244.0.4    noctua-control-plane   <none>           <none>
+kube-system          coredns-7d764666f9-r2tjc                                1/1     Running   0          7m44s   10.244.0.3    noctua-control-plane   <none>           <none>
+kube-system          etcd-noctua-control-plane                               1/1     Running   0          7m51s   172.18.0.2    noctua-control-plane   <none>           <none>
+kube-system          kindnet-h2gb8                                           1/1     Running   0          7m44s   172.18.0.2    noctua-control-plane   <none>           <none>
+kube-system          kube-apiserver-noctua-control-plane                     1/1     Running   0          7m51s   172.18.0.2    noctua-control-plane   <none>           <none>
+kube-system          kube-controller-manager-noctua-control-plane            1/1     Running   0          7m50s   172.18.0.2    noctua-control-plane   <none>           <none>
+kube-system          kube-proxy-4pt6c                                        1/1     Running   0          7m44s   172.18.0.2    noctua-control-plane   <none>           <none>
+kube-system          kube-scheduler-noctua-control-plane                     1/1     Running   0          7m51s   172.18.0.2    noctua-control-plane   <none>           <none>
+local-path-storage   local-path-provisioner-67b8995b4b-7k6s6                 1/1     Running   0          7m44s   10.244.0.2    noctua-control-plane   <none>           <none>
+monitoreo            alertmanager-monitoreo-kube-prometheus-alertmanager-0   2/2     Running   0          7m14s   10.244.0.9    noctua-control-plane   <none>           <none>
+monitoreo            monitoreo-grafana-6b85c5898-2mx47                       3/3     Running   0          7m17s   10.244.0.8    noctua-control-plane   <none>           <none>
+monitoreo            monitoreo-kube-prometheus-operator-69c466bb99-9qfsp     1/1     Running   0          7m17s   10.244.0.7    noctua-control-plane   <none>           <none>
+monitoreo            monitoreo-kube-state-metrics-5d657bc5f-zvstp            1/1     Running   0          7m17s   10.244.0.6    noctua-control-plane   <none>           <none>
+monitoreo            monitoreo-prometheus-node-exporter-l298r                1/1     Running   0          7m17s   172.18.0.2    noctua-control-plane   <none>           <none>
+monitoreo            prometheus-monitoreo-kube-prometheus-prometheus-0       2/2     Running   0          7m13s   10.244.0.10   noctua-control-plane   <none>           <none>
+noctua               noctua-cicd-lab-6cdfc6fc9-p7z8j                         1/1     Running   0          6m24s   10.244.0.15   noctua-control-plane   <none>           <none>
+noctua               noctua-cicd-lab-6cdfc6fc9-qvfn7                         1/1     Running   0          6m31s   10.244.0.14   noctua-control-plane   <none>           <none>
